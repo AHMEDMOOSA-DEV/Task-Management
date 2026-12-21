@@ -4,10 +4,10 @@
   "private": true,
   "scripts": {
     "dev": "concurrently \"npm run server:dev\" \"npm run client:dev\"",
-    "server:dev": "node --watch server/index.js",
-    "client:dev": "vite --host 0.0.0.0",
-    "build": "vite build",
-    "start": "node server/index.js"
+    "server:dev": "node --watch nodejs/src/index.js",
+    "client:dev": "vite --config reactjs/vite.config.js --host 0.0.0.0",
+    "build": "vite build --config reactjs/vite.config.js",
+    "start": "node nodejs/src/index.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
