@@ -31,7 +31,7 @@ const taskSchema = new mongoose.Schema(
     description: { type: String, trim: true, maxlength: 4000, default: "" },
     status: {
       type: String,
-      enum: ["todo", "in_progress", "review", "done"],
+      enum: ["todo", "in_progress", "review", "done", "skipped"],
       default: "todo",
     },
     priority: {

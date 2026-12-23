@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, Bell, CalendarDays, Check,
-  CheckCheck, CheckCircle2, ChevronDown, Circle, ClipboardList, Clock3,
-  FileText, Flag, LayoutDashboard, ListChecks, LockKeyhole, LogOut, MessageCircle,
-  MoreHorizontal, Plus, Search, Settings2, Sparkles, Target, Users, X,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Bell, CalendarDays,
+  Check, CheckCheck, CheckCircle2, ChevronDown, Circle, ClipboardList, Clock3,
+  FileText, Flag, LayoutDashboard, LayoutGrid, List, ListChecks, LockKeyhole,
+  LogOut, MessageCircle, MoreHorizontal, Plus, Search, Settings2, Sparkles,
+  Target, Users, X,
 } from "lucide-react";
 
 const STATUSES = [
-  { value: "todo", label: "To do" },
+  { value: "todo", label: "Pending" },
   { value: "in_progress", label: "In progress" },
   { value: "review", label: "In review" },
   { value: "done", label: "Done" },
+  { value: "skipped", label: "Skipped" },
 ];
 const PRIORITIES = ["low", "medium", "high", "urgent"];
 const API_BASE = import.meta.env.VITE_API_URL || "";
@@ -87,7 +89,7 @@ function AuthScreen({ mode, setMode, onSignIn }) {
   }
 
   return (
-    <main className="auth-page">
+    <main className="auth-page dark-theme">
       <div className="auth-art">
         <div className="auth-brand"><span className="brand-mark"><CheckCheck size={19} /></span> tasky</div>
         <div className="art-copy">
@@ -138,11 +140,14 @@ function Dashboard({ session, onSignOut }) {
   const [members, setMembers] = useState([]);
   const [reports, setReports] = useState(null);
   const [view, setView] = useState("overview");
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [showTaskForm, setShowTaskForm] = useState(false);
   const [selectedTask, setSelectedTask] = useState(null);
   const [toast, setToast] = useState("");
+  const [layoutMode, setLayoutMode] = useState("list");
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const isManager = user.role === "manager";
@@ -172,6 +177,21 @@ function Dashboard({ session, onSignOut }) {
     const timeout = setTimeout(() => setToast(""), 3000);
     return () => clearTimeout(timeout);
   }, [toast]);
+  useEffect(() => {
+    function onShortcut(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        document.querySelector(".search-box input")?.focus();
+      }
+      if (event.key === "Escape") {
+        setNotificationsOpen(false);
+        setSelectedTask(null);
+        setShowTaskForm(false);
+      }
+    }
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, []);
 
   const visibleTasks = useMemo(() => tasks.filter((task) => {
     const matchesSearch = `${task.title} ${task.description} ${task.assignee?.name || ""}`.toLowerCase().includes(search.toLowerCase());
@@ -207,7 +227,7 @@ function Dashboard({ session, onSignOut }) {
     try {
       const { task } = await request(`/tasks/${taskId}`, { token, method: "PATCH", body: JSON.stringify(payload) });
       setTasks((current) => current.map((item) => item._id === taskId ? task : item));
-      setSelectedTask(task);
+      setSelectedTask((current) => current?._id === taskId ? task : current);
       setToast(successMessage);
       const { statusCounts, priorityCounts, overdue, total } = await request("/tasks/reports", { token });
       setReports({ statusCounts, priorityCounts, overdue, total });
@@ -238,21 +258,23 @@ function Dashboard({ session, onSignOut }) {
     }
   }
 
-  const pageTitle = view === "reports" ? "Reports" : view === "my-tasks" ? "My tasks" : "Good morning";
+  const pageTitle = view === "reports" ? "Reports & analytics" : view === "calendar" ? "Calendar" : view === "my-tasks" ? "My tasks" : "Good morning";
   const pageSubtitle = view === "reports"
-    ? "A little perspective on how work is moving."
-    : view === "my-tasks" ? "Your priorities, all in one place." : "Here’s what’s happening with your team.";
+    ? "A clear picture of progress, priorities, and workload."
+    : view === "calendar" ? "Plan your work and keep every deadline in view."
+      : view === "my-tasks" ? "Your priorities, all in one place." : "Here’s what’s happening with your team.";
 
   return (
-    <div className="app-shell">
+    <div className="app-shell dark-theme">
       <aside className="sidebar">
         <div className="sidebar-brand"><span className="brand-mark"><CheckCheck size={18} /></span><span>tasky</span><span className="brand-dot">.</span></div>
         <div className="workspace-picker"><div className="workspace-avatar">W</div><div className="workspace-copy"><strong>Workspace</strong><span>{isManager ? "Manager space" : "Team space"}</span></div><ChevronDown size={15} /></div>
         <div className="nav-caption">WORKSPACE</div>
         <nav className="main-nav" aria-label="Main navigation">
           <button className={view === "overview" ? "active" : ""} onClick={() => setView("overview")}><LayoutDashboard size={17} /> Overview</button>
-          <button className={view === "my-tasks" ? "active" : ""} onClick={() => setView("my-tasks")}><ListChecks size={17} /> My tasks <span className="nav-count">{tasks.filter((task) => task.status !== "done" && (task.assignee?._id === user.id || task.assignee?.id === user.id)).length}</span></button>
-          <button className={view === "reports" ? "active" : ""} onClick={() => setView("reports")}><FileText size={17} /> Reports</button>
+          <button className={view === "my-tasks" ? "active" : ""} onClick={() => setView("my-tasks")}><ListChecks size={17} /> My tasks <span className="nav-count">{tasks.filter((task) => !["done", "skipped"].includes(task.status) && (task.assignee?._id === user.id || task.assignee?.id === user.id)).length}</span></button>
+          <button className={view === "calendar" ? "active" : ""} onClick={() => setView("calendar")}><CalendarDays size={17} /> Calendar</button>
+          <button className={view === "reports" ? "active" : ""} onClick={() => setView("reports")}><FileText size={17} /> Reports & analytics</button>
         </nav>
         <div className="nav-caption team-caption">YOUR TEAM <button aria-label="Add task" onClick={() => setShowTaskForm(true)}><Plus size={14} /></button></div>
         <div className="team-list">
@@ -267,8 +289,8 @@ function Dashboard({ session, onSignOut }) {
 
       <main className="main-panel">
         <header className="topbar">
-          <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{view === "my-tasks" ? "My tasks" : view === "reports" ? "Reports" : "Overview"}</strong></div>
-          <div className="topbar-actions"><div className="today-label"><CalendarDays size={15} /> {new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</div><span className="topbar-divider" /><button className="icon-button notification-button" aria-label="Notifications"><Bell size={17} /><i /></button><span className="avatar top-avatar">{initials(user.name)}</span></div>
+          <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>{view === "my-tasks" ? "My tasks" : view === "reports" ? "Reports & analytics" : view === "calendar" ? "Calendar" : "Overview"}</strong></div>
+          <div className="topbar-actions"><div className="today-label"><CalendarDays size={15} /> {new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</div><span className="topbar-divider" /><div className="notification-wrap"><button className={`icon-button notification-button ${notificationsOpen ? "active" : ""}`} aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen((open) => !open)}><Bell size={17} /><i /></button>{notificationsOpen && <NotificationPanel reports={reports} tasks={tasks} onClose={() => setNotificationsOpen(false)} />}</div><span className="avatar top-avatar">{initials(user.name)}</span></div>
         </header>
 
         <div className="page-content">
@@ -279,23 +301,27 @@ function Dashboard({ session, onSignOut }) {
           {error && <div className="inline-error" role="alert"><span>{error}</span><button onClick={() => setError("")} aria-label="Dismiss"><X size={15} /></button></div>}
           {view === "reports"
             ? <Reports reports={reports} tasks={tasks} />
+            : view === "calendar"
+              ? <CalendarView tasks={tasks} month={calendarMonth} onMonthChange={setCalendarMonth} onStatus={updateTask} onOpen={setSelectedTask} />
             : <>
               {view === "overview" && <StatsStrip reports={reports} tasks={tasks} onOpenTasks={() => setView("my-tasks")} />}
               <section className="tasks-section">
                 <div className="section-heading">
                   <div><h2>{view === "my-tasks" ? "Your tasks" : "All tasks"} <span className="task-count">{visibleTasks.length}</span></h2><p>{isManager ? "Keep the team moving, one task at a time." : "A clear view of what needs your attention."}</p></div>
-                  <button className="view-options" onClick={() => setStatusFilter(statusFilter === "all" ? "todo" : "all")}><Settings2 size={15} /> {statusFilter === "all" ? "Filters" : "Clear filter"}</button>
+                  <div className="layout-actions"><button className={`layout-button ${layoutMode === "list" ? "active" : ""}`} onClick={() => setLayoutMode("list")} aria-label="List view" title="List view"><List size={15} /></button><button className={`layout-button ${layoutMode === "board" ? "active" : ""}`} onClick={() => setLayoutMode("board")} aria-label="Board view" title="Board view"><LayoutGrid size={15} /></button><button className="view-options" onClick={() => setStatusFilter(statusFilter === "all" ? "todo" : "all")}><Settings2 size={15} /> {statusFilter === "all" ? "Filters" : "Clear filter"}</button></div>
                 </div>
                 <div className="task-toolbar">
                   <div className="search-box"><Search size={16} /><input placeholder="Search tasks..." value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search tasks" /><kbd>⌘ K</kbd></div>
                   <div className="filter-chips">
                     <button className={`filter-chip ${statusFilter === "all" ? "selected" : ""}`} onClick={() => setStatusFilter("all")}>All tasks</button>
                     <button className={`filter-chip ${statusFilter === "in_progress" ? "selected" : ""}`} onClick={() => setStatusFilter(statusFilter === "in_progress" ? "all" : "in_progress")}><span className="chip-dot progress-dot" /> In progress</button>
-                    <button className={`filter-chip ${statusFilter === "todo" ? "selected" : ""}`} onClick={() => setStatusFilter(statusFilter === "todo" ? "all" : "todo")}><span className="chip-dot todo-dot" /> To do</button>
+                    <button className={`filter-chip ${statusFilter === "todo" ? "selected" : ""}`} onClick={() => setStatusFilter(statusFilter === "todo" ? "all" : "todo")}><span className="chip-dot todo-dot" /> Pending</button>
                   </div>
                 </div>
                 {loading ? <div className="loading-state"><span className="spinner" /> Getting everything ready…</div>
-                  : visibleTasks.length ? <TaskTable tasks={visibleTasks} isManager={isManager} user={user} onOpen={setSelectedTask} onStatus={updateTask} />
+                  : visibleTasks.length ? layoutMode === "board"
+                    ? <TaskBoard tasks={visibleTasks} onOpen={setSelectedTask} onStatus={updateTask} />
+                    : <TaskTable tasks={visibleTasks} isManager={isManager} user={user} onOpen={setSelectedTask} onStatus={updateTask} />
                     : <EmptyState onCreate={() => setShowTaskForm(true)} hasSearch={Boolean(search || statusFilter !== "all")} />}
               </section>
             </>}
@@ -311,7 +337,7 @@ function Dashboard({ session, onSignOut }) {
 }
 
 function StatsStrip({ reports, tasks, onOpenTasks }) {
-  const dueToday = tasks.filter((task) => task.dueDate && new Date(task.dueDate).toDateString() === new Date().toDateString() && task.status !== "done").length;
+  const dueToday = tasks.filter((task) => task.dueDate && new Date(task.dueDate).toDateString() === new Date().toDateString() && !["done", "skipped"].includes(task.status)).length;
   const completed = reports?.statusCounts?.done || 0;
   const total = reports?.total || 0;
   const progress = total ? Math.round((completed / total) * 100) : 0;
@@ -323,6 +349,42 @@ function StatsStrip({ reports, tasks, onOpenTasks }) {
       <article className="stat-card"><div className="stat-top"><span className="stat-icon rose-icon"><Flag size={17} /></span><span className="stat-label">Overdue</span></div><div className="stat-value">{reports?.overdue ?? "—"}</div><div className="stat-foot"><span className={`stat-dot ${reports?.overdue ? "rose-dot" : "green-dot"}`} /> {reports?.overdue ? "A little attention needed" : "Looking good"}</div></article>
     </section>
   );
+}
+
+function NotificationPanel({ reports, tasks, onClose }) {
+  const overdue = tasks.filter((task) => task.dueDate && new Date(task.dueDate) < new Date() && !["done", "skipped"].includes(task.status)).slice(0, 3);
+  const dueToday = tasks.filter((task) => task.dueDate && new Date(task.dueDate).toDateString() === new Date().toDateString() && !["done", "skipped"].includes(task.status)).slice(0, 3);
+  const items = [
+    ...overdue.map((task) => ({ id: task._id, title: task.title, copy: "This task is past its due date", tone: "rose" })),
+    ...dueToday.map((task) => ({ id: `today-${task._id}`, title: task.title, copy: "Due today", tone: "amber" })),
+  ].slice(0, 4);
+
+  return <aside className="notification-panel" role="dialog" aria-label="Notifications">
+    <div className="notification-heading"><div><strong>Notifications</strong><span>{items.length} updates</span></div><button className="icon-button" onClick={onClose} aria-label="Close notifications"><X size={16} /></button></div>
+    {items.length ? <div className="notification-list">{items.map((item) => <div className="notification-item" key={item.id}><span className={`notification-dot ${item.tone}`} /><div><strong>{item.title}</strong><span>{item.copy}</span></div></div>)}</div>
+      : <div className="notification-empty"><CheckCircle2 size={21} /><strong>You’re all caught up</strong><span>No overdue or due-today tasks.</span></div>}
+  </aside>;
+}
+
+function TaskBoard({ tasks, onOpen, onStatus }) {
+  return <div className="task-board">
+    {STATUSES.map((status) => {
+      const columnTasks = tasks.filter((task) => task.status === status.value);
+      return <section className="board-column" key={status.value}>
+        <div className="board-heading"><div><span className={`chip-dot board-dot board-${status.value}`} /><strong>{status.label}</strong></div><span>{columnTasks.length}</span></div>
+        <div className="board-cards">
+          {columnTasks.map((task) => <article className="board-card" key={task._id} onClick={() => onOpen(task)}>
+            <div className="board-card-top"><span className={`priority-label priority-${task.priority}`}><PriorityIcon priority={task.priority} />{priorityLabel(task.priority)}</span><button className="row-more board-card-more" onClick={(event) => { event.stopPropagation(); onOpen(task); }} aria-label={`Open ${task.title}`}><MoreHorizontal size={16} /></button></div>
+            <h3>{task.title}</h3>
+            {task.description && <p>{task.description}</p>}
+            <div className="board-card-footer"><div className="board-owner">{task.assignee ? <><span className="avatar tiny-avatar">{initials(task.assignee.name)}</span><span>{task.assignee.name}</span></> : <span className="unassigned">Unassigned</span>}</div>{task.dueDate && <span className={`due-date ${new Date(task.dueDate) < new Date() && task.status !== "done" ? "overdue-date" : ""}`}><CalendarDays size={12} />{dateLabel(task.dueDate)}</span>}</div>
+            {task.subtasks?.length > 0 && <div className="board-subtasks"><ListChecks size={13} /><span>{task.subtasks.filter((item) => item.completed).length}/{task.subtasks.length}</span></div>}
+          </article>)}
+          {!columnTasks.length && <div className="board-empty">No tasks here</div>}
+        </div>
+      </section>;
+    })}
+  </div>;
 }
 
 function TaskTable({ tasks, isManager, user, onOpen, onStatus }) {
@@ -350,19 +412,82 @@ function Reports({ reports, tasks }) {
   if (!reports) return <div className="loading-state"><span className="spinner" /> Gathering your report…</div>;
   const maxStatus = Math.max(1, ...Object.values(reports.statusCounts));
   const highPriority = reports.priorityCounts.urgent + reports.priorityCounts.high;
-  return <section className="reports-grid">
+  const completed = reports.statusCounts.done || 0;
+  const skipped = reports.statusCounts.skipped || 0;
+  const completionRate = reports.total ? Math.round((completed / reports.total) * 100) : 0;
+  const workloadByName = Object.entries(tasks.reduce((groups, task) => {
+    const name = task.assignee?.name || "Unassigned";
+    groups[name] = (groups[name] || 0) + 1;
+    return groups;
+  }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  const maxWorkload = Math.max(1, ...workloadByName.map(([, count]) => count));
+  return <>
+    <section className="analytics-kpis">
+      <article className="analytics-kpi"><span>Total work</span><strong>{reports.total}</strong><small>Tasks in your workspace</small></article>
+      <article className="analytics-kpi"><span>Completion rate</span><strong>{completionRate}%</strong><div className="analytics-progress"><i style={{ width: `${completionRate}%` }} /></div><small>{completed} tasks completed</small></article>
+      <article className="analytics-kpi"><span>Needs attention</span><strong>{reports.overdue}</strong><small>Overdue and still active</small></article>
+      <article className="analytics-kpi"><span>Skipped</span><strong>{skipped}</strong><small>Tasks marked as skipped</small></article>
+    </section>
+    <section className="reports-grid">
     <article className="report-card report-wide"><div className="report-card-heading"><div><h2>Work in progress</h2><p>How tasks are moving across your workspace.</p></div><span className="report-total">{reports.total} total</span></div>
       <div className="status-bars">{STATUSES.map((status) => <div className="status-bar-row" key={status.value}><div className="bar-label"><span className={`bar-dot bar-${status.value}`} />{status.label}<strong>{reports.statusCounts[status.value]}</strong></div><div className="bar-track"><span className={`bar-fill bar-${status.value}`} style={{ width: `${reports.total ? Math.max(2, (reports.statusCounts[status.value] / maxStatus) * 100) : 0}%` }} /></div></div>)}</div>
+    </article>
+    <article className="report-card"><div className="report-card-heading"><div><h2>Team workload</h2><p>Tasks assigned across the team.</p></div><Users size={18} className="report-heading-icon" /></div>
+      {workloadByName.length ? <div className="workload-list">{workloadByName.map(([name, count]) => <div className="workload-row" key={name}><div><span>{name}</span><strong>{count}</strong></div><div className="bar-track"><span className="workload-fill" style={{ width: `${count / maxWorkload * 100}%` }} /></div></div>)}</div> : <div className="report-empty">No tasks to compare yet.</div>}
     </article>
     <article className="report-card"><div className="report-card-heading"><div><h2>Priority overview</h2><p>Where the team’s focus is going.</p></div><Flag size={18} className="report-heading-icon" /></div>
       <div className="priority-summary"><div className="priority-summary-value">{highPriority}<span> high priority</span></div><div className="priority-pills">{PRIORITIES.map((priority) => <div className="priority-summary-row" key={priority}><span className={`priority-dot priority-dot-${priority}`} />{priorityLabel(priority)}<strong>{reports.priorityCounts[priority]}</strong></div>)}</div></div>
     </article>
     <article className="report-card report-wide"><div className="report-card-heading"><div><h2>Upcoming deadlines</h2><p>What’s on the calendar next.</p></div><CalendarDays size={18} className="report-heading-icon" /></div>
-      {tasks.filter((task) => task.status !== "done" && task.dueDate).sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)).slice(0, 5).length
-        ? <div className="deadline-list">{tasks.filter((task) => task.status !== "done" && task.dueDate).sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)).slice(0, 5).map((task) => <div className="deadline-row" key={task._id}><span className={`deadline-date ${new Date(task.dueDate) < new Date() ? "deadline-late" : ""}`}>{dateLabel(task.dueDate)}</span><span className="deadline-title">{task.title}</span><span className="deadline-owner">{task.assignee?.name || "Unassigned"}</span><span className={`tiny-status status-${task.status}`}>{statusLabel(task.status)}</span></div>)}</div>
+      {tasks.filter((task) => !["done", "skipped"].includes(task.status) && task.dueDate).sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)).slice(0, 5).length
+        ? <div className="deadline-list">{tasks.filter((task) => !["done", "skipped"].includes(task.status) && task.dueDate).sort((a, b) => new Date(a.dueDate) - new Date(b.dueDate)).slice(0, 5).map((task) => <div className="deadline-row" key={task._id}><span className={`deadline-date ${new Date(task.dueDate) < new Date() ? "deadline-late" : ""}`}>{dateLabel(task.dueDate)}</span><span className="deadline-title">{task.title}</span><span className="deadline-owner">{task.assignee?.name || "Unassigned"}</span><span className={`tiny-status status-${task.status}`}>{statusLabel(task.status)}</span></div>)}</div>
         : <div className="report-empty">No upcoming deadlines. Enjoy the breathing room.</div>}
     </article>
     <article className="report-card report-insight"><div className="insight-icon"><Sparkles size={18} /></div><span className="eyebrow muted-eyebrow">A THOUGHTFUL REMINDER</span><h3>{reports.overdue ? "A small check-in can make a big difference." : "You’re making steady progress."}</h3><p>{reports.overdue ? `${reports.overdue} task${reports.overdue === 1 ? " is" : "s are"} past the due date. A quick team check-in could help unblock the next step.` : "Celebrate the little wins. Every completed task gets your team one step closer."}</p></article>
+    </section>
+  </>;
+}
+
+function CalendarView({ tasks, month, onMonthChange, onStatus, onOpen }) {
+  const year = month.getFullYear();
+  const monthIndex = month.getMonth();
+  const firstOffset = (new Date(year, monthIndex, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const cellCount = Math.ceil((firstOffset + daysInMonth) / 7) * 7;
+  const cells = Array.from({ length: cellCount }, (_, index) => {
+    const day = index - firstOffset + 1;
+    return day > 0 && day <= daysInMonth ? new Date(year, monthIndex, day) : null;
+  });
+  const tasksForDate = (date) => tasks.filter((task) => task.dueDate && new Date(task.dueDate).toDateString() === date.toDateString());
+  const todayKey = new Date().toDateString();
+  const unscheduled = tasks.filter((task) => !task.dueDate && !["done", "skipped"].includes(task.status));
+
+  return <section className="calendar-layout">
+    <div className="calendar-card">
+      <div className="calendar-toolbar"><div><span className="eyebrow muted-eyebrow">SCHEDULE</span><h2>{month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</h2></div><div className="calendar-controls"><button className="calendar-nav-button" onClick={() => onMonthChange(new Date(year, monthIndex - 1, 1))} aria-label="Previous month"><ArrowLeft size={15} /></button><button className="today-button" onClick={() => onMonthChange(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button className="calendar-nav-button" onClick={() => onMonthChange(new Date(year, monthIndex + 1, 1))} aria-label="Next month"><ArrowRight size={15} /></button></div></div>
+      <div className="calendar-grid">
+        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => <div className="calendar-weekday" key={day}>{day}</div>)}
+        {cells.map((date, index) => {
+          const dateTasks = date ? tasksForDate(date) : [];
+          return <div className={`calendar-day ${date ? "" : "calendar-day-muted"} ${date?.toDateString() === todayKey ? "calendar-day-today" : ""}`} key={`${date?.toISOString() || "blank"}-${index}`}>
+            {date && <><span className="calendar-day-number">{date.getDate()}</span><div className="calendar-day-tasks">
+              {dateTasks.slice(0, 3).map((task) => <div className={`calendar-task status-${task.status}`} key={task._id}>
+                <button className="calendar-task-title" title={task.title} onClick={() => onOpen(task)}>{task.title}</button>
+                <select className={`status-select status-${task.status}`} value={task.status} onClick={(event) => event.stopPropagation()} onChange={(event) => onStatus(task._id, { status: event.target.value })} aria-label={`Status for ${task.title}`}>
+                  {STATUSES.map((status) => <option value={status.value} key={status.value}>{status.label}</option>)}
+                </select>
+              </div>)}
+              {dateTasks.length > 3 && <span className="calendar-more">+{dateTasks.length - 3} more</span>}
+            </div></>}
+          </div>;
+        })}
+      </div>
+    </div>
+    <aside className="calendar-unscheduled">
+      <div className="calendar-side-heading"><div><span className="eyebrow muted-eyebrow">NO DUE DATE</span><h2>Unscheduled</h2></div><span className="task-count">{unscheduled.length}</span></div>
+      {unscheduled.length ? <div className="unscheduled-list">{unscheduled.slice(0, 8).map((task) => <div className="unscheduled-task" key={task._id}><button onClick={() => onOpen(task)}>{task.title}</button><select className={`status-select status-${task.status}`} value={task.status} onChange={(event) => onStatus(task._id, { status: event.target.value })} aria-label={`Status for ${task.title}`}>{STATUSES.map((status) => <option value={status.value} key={status.value}>{status.label}</option>)}</select></div>)}</div>
+        : <div className="calendar-no-unscheduled"><CheckCircle2 size={20} /><span>Every active task has a due date.</span></div>}
+    </aside>
   </section>;
 }
 

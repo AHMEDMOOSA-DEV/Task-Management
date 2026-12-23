@@ -4,7 +4,7 @@ const Task = require("../models/Task");
 const User = require("../models/User");
 
 const router = express.Router();
-const allowedStatuses = ["todo", "in_progress", "review", "done"];
+const allowedStatuses = ["todo", "in_progress", "review", "done", "skipped"];
 const allowedPriorities = ["low", "medium", "high", "urgent"];
 const populateFields = { path: "assignee", select: "name email role" };
 
@@ -99,7 +99,7 @@ router.get("/reports", async (req, res, next) => {
     for (const task of tasks) {
       statusCounts[task.status] += 1;
       priorityCounts[task.priority] += 1;
-      if (task.dueDate && task.dueDate < new Date() && task.status !== "done") overdue += 1;
+      if (task.dueDate && task.dueDate < new Date() && !["done", "skipped"].includes(task.status)) overdue += 1;
     }
     res.json({ total: tasks.length, statusCounts, priorityCounts, overdue });
   } catch (error) {
