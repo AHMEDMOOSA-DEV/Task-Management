@@ -16,7 +16,7 @@ The API requires `MONGODB_URI` and `JWT_SECRET`. `CLIENT_ORIGIN` controls allowe
 
 Deploy the Vite frontend to Vercel and deploy `nodejs/src/index.js` as a persistent Node.js service that can reach MongoDB. Configure `VITE_API_URL` in the Vercel project to the API's origin (for example, `https://api.example.com`, without a trailing slash). Configure the API's `CLIENT_ORIGIN` to the Vercel site's origin and provide its MongoDB and JWT environment variables. The Vercel project builds the frontend with `npm run build` and serves `dist`.
 
-The source is separated into `reactjs/src` for the Vite/React UI and `nodejs/src` for the Express API, models, routes, and authentication middleware. Root-level npm scripts run and build both applications.
+The source is separated into `reactjs/src` for the Vite/React UI and `nodejs/src` for the Express API. The API is organized into `controllers` for request handling, `routes` for endpoint wiring, `models` for MongoDB schemas, and `middleware` for authentication. Root-level npm scripts run and build both applications.
 
 ## Roles
 
